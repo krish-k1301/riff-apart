@@ -7,6 +7,7 @@ import useWordmarkSrc from "./components/useWordmarkSrc.js";
 import SeparationLoader from "./components/SeparationLoader.jsx";
 import Studio from "./components/Studio.jsx";
 import StemSplit from "./components/StemSplit.jsx";
+import { saveSession, loadSession, clearSession } from "./stemCache.js";
 
 // ─── STEM DEFINITIONS ──────────────────────────────────────
 const ALL_STEMS = [
@@ -257,6 +258,7 @@ export default function App() {
   const [easterEggClicks, setEasterEggClicks] = useState(0);
   const [showEaster, setShowEaster] = useState(false);
   const [error, setError] = useState(null);
+  const [restoring, setRestoring] = useState(true); // checking for a track saved before a reload
 
   // Web Audio — every stem plays from one shared clock; mute/solo/volume are gains
   const audioCtxRef = useRef(null);         // single shared AudioContext
@@ -288,6 +290,23 @@ export default function App() {
       g.gain.value = muted.has(id) ? 0 : vols[id] ?? 1;
     });
   };
+
+  // ── Reopen the last separated track after a reload ──
+  useEffect(() => {
+    let cancelled = false;
+    loadSession().then((saved) => {
+      if (cancelled) return;
+      if (saved?.blobs && Object.keys(saved.blobs).length) {
+        const urls = Object.fromEntries(Object.entries(saved.blobs).map(([id, blob]) => [id, URL.createObjectURL(blob)]));
+        setFile({ name: saved.fileName });
+        setStemUrls(urls);
+        setIntroDone(true);
+        setState("done");
+      }
+      setRestoring(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // ── Decode stems into AudioBuffers whenever stemUrls are set ──
   useEffect(() => {
@@ -560,6 +579,7 @@ export default function App() {
 
   // ── Main file processing ────────────────────────────────
   const handleFileSelect = async (f) => {
+    clearSession();
     Object.values(stemUrls).forEach(url => URL.revokeObjectURL(url));
     if (audioCtxRef.current) {
       stopAllSources();
@@ -605,11 +625,13 @@ export default function App() {
       setPhase("unzipping");
       const zip = await JSZip.loadAsync(zipBlob);
       const urls = {};
+      const blobs = {};
       let done = 0;
       for (const stem of ALL_STEMS) {
         const entry = zip.file(`${stem.id}.mp3`);
         if (entry) {
           const mp3 = new Blob([await entry.async("arraybuffer")], { type: "audio/mpeg" });
+          blobs[stem.id] = mp3;
           urls[stem.id] = URL.createObjectURL(mp3);
         }
         done++;
@@ -617,6 +639,7 @@ export default function App() {
       }
       setEta({ seconds: 0, at: performance.now() });
       setStemUrls(urls);
+      saveSession(f.name, blobs);
       setState("done"); // the loader sees this and opens onto the mixer
 
     } catch (err) {
@@ -660,6 +683,7 @@ export default function App() {
   // ── Reset ───────────────────────────────────────────────
   const handleReset = () => {
     abortRef.current?.abort();
+    clearSession();
     if (jobIdRef.current) {
       fetch(`${API}/api/jobs/${jobIdRef.current}`, { method: "DELETE" }).catch(() => {});
       jobIdRef.current = null;
@@ -732,6 +756,10 @@ export default function App() {
       setTimeout(() => setShowEaster(false), 4000);
     }
   };
+
+  // Hold the first paint until we know whether to reopen a saved track,
+  // so a reload doesn't flash the upload screen
+  if (restoring) return null;
 
   // ─────────────────────────────────────────────────────────
   return (
