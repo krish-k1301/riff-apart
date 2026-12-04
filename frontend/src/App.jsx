@@ -249,7 +249,7 @@ export default function App() {
   const [masterVolume, setMasterVolume] = useState(0.9);
   const [loop, setLoop] = useState(false);
   const [mutedIds, setMutedIds] = useState(new Set());
-  const [soloId, setSoloId] = useState(null);
+  const [soloIds, setSoloIds] = useState(new Set());
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -487,7 +487,7 @@ export default function App() {
 
   // ── Mixer: mute / solo / volume ─────────────────────────
   const toggleMute = useCallback((id) => {
-    setSoloId(null);
+    setSoloIds(new Set());
     setMutedIds(prev => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
@@ -496,25 +496,34 @@ export default function App() {
     });
   }, []);
 
-  const toggleSolo = useCallback((id) => {
-    setSoloId(prev => {
-      const next = prev === id ? null : id;
-      const muted = next ? new Set(activeStems.filter(s => s.id !== next).map(s => s.id)) : new Set();
-      setMutedIds(muted);
-      applyGains(muted);
-      return next;
-    });
-  }, [activeStems]);
-
-  // Solo a stem and start playback; pressing it again while it plays alone pauses
-  const playStem = useCallback((id) => {
-    if (isPlayingRef.current && soloId === id) { handlePlayPauseAll(); return; }
-    const muted = new Set(activeStems.filter(s => s.id !== id).map(s => s.id));
-    setSoloId(id);
+  // Several stems can be soloed at once; everything outside the solo set is muted
+  const applySolo = (solo) => {
+    const muted = solo.size ? new Set(activeStems.filter(s => !solo.has(s.id)).map(s => s.id)) : new Set();
+    setSoloIds(solo);
     setMutedIds(muted);
     applyGains(muted);
-    if (!isPlayingRef.current) handlePlayPauseAll();
-  }, [soloId, activeStems, handlePlayPauseAll]);
+  };
+
+  const toggleSolo = useCallback((id) => {
+    const next = new Set(soloIds);
+    next.has(id) ? next.delete(id) : next.add(id);
+    applySolo(next);
+  }, [soloIds, activeStems]);
+
+  // Add a stem to what's playing (starting playback if stopped); pressing it
+  // again while it plays drops it, and dropping the last one pauses
+  const playStem = useCallback((id) => {
+    const playing = isPlayingRef.current;
+    const next = new Set(soloIds);
+    if (playing && next.has(id)) {
+      next.delete(id);
+      if (next.size === 0) { handlePlayPauseAll(); return; }
+    } else {
+      next.add(id);
+    }
+    applySolo(next);
+    if (!playing) handlePlayPauseAll();
+  }, [soloIds, activeStems, handlePlayPauseAll]);
 
   const setStemVolume = useCallback((id, value) => {
     setVolumes(prev => {
@@ -575,7 +584,7 @@ export default function App() {
     setPeaks({});
     setIsPlaying(false);
     setMutedIds(new Set());
-    setSoloId(null);
+    setSoloIds(new Set());
     setCurrentTime(0);
     setDuration(0);
     setActiveStems(ALL_STEMS);
@@ -675,7 +684,7 @@ export default function App() {
     setPeaks({});
     setIsPlaying(false);
     setMutedIds(new Set());
-    setSoloId(null);
+    setSoloIds(new Set());
     setCurrentTime(0);
     setDuration(0);
     setError(null);
@@ -892,7 +901,7 @@ export default function App() {
               isPlaying={isPlaying}
               loop={loop}
               mutedIds={mutedIds}
-              soloId={soloId}
+              soloIds={soloIds}
               volumes={volumes}
               masterVolume={masterVolume}
               meterElsRef={meterElsRef}

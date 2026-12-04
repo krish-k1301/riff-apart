@@ -92,8 +92,8 @@ const TrackHead = memo(function TrackHead({ stem, muted, solo, playingAlone, vol
           <div className="track-head__btns">
             <button
               type="button" className="ms ms--play" aria-pressed={playingAlone}
-              aria-label={playingAlone ? `Pause ${stem.name}` : `Play ${stem.name} only`}
-              title={playingAlone ? "Pause" : `Play ${stem.name} only`} onClick={() => onPlayStem(stem.id)}
+              aria-label={playingAlone ? `Stop ${stem.name}` : `Play ${stem.name}`}
+              title={playingAlone ? `Stop ${stem.name}` : `Play ${stem.name} (adds to what's playing)`} onClick={() => onPlayStem(stem.id)}
             >
               {playingAlone
                 ? <Icon size={11}><path d="M8 5v14M16 5v14" strokeWidth="3.4" /></Icon>
@@ -135,7 +135,7 @@ const Lane = memo(function Lane({ stem, peaks, muted }) {
 });
 
 export default function Studio({
-  stems, fileName, revealed, peaks, duration, currentTime, isPlaying, loop, mutedIds, soloId, volumes, masterVolume,
+  stems, fileName, revealed, peaks, duration, currentTime, isPlaying, loop, mutedIds, soloIds, volumes, masterVolume,
   meterElsRef, onPlayPause, onToStart, onLoop, onSeekDisplay, onSeekCommit, onPlayStem, onMute, onSolo, onVolume, onMaster,
   onDownload, onDownloadAll,
 }) {
@@ -260,8 +260,8 @@ export default function Studio({
               key={stem.id}
               stem={stem}
               muted={mutedIds.has(stem.id)}
-              solo={soloId === stem.id}
-              playingAlone={isPlaying && soloId === stem.id}
+              solo={soloIds.has(stem.id)}
+              playingAlone={isPlaying && soloIds.has(stem.id)}
               volume={volumes[stem.id] ?? 1}
               meterElsRef={meterElsRef}
               onPlayStem={onPlayStem}
